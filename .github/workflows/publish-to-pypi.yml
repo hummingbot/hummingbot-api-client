@@ -24,12 +24,12 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0  # Fetch full history for proper versioning
     
     - name: Install uv
-      uses: astral-sh/setup-uv@v4
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
       with:
         python-version: '3.11'
 
@@ -44,7 +44,7 @@ jobs:
       id: check_version
       run: |
         VERSION="${{ steps.get_version.outputs.version }}"
-        HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://pypi.org/pypi/hummingbot-api-client/$VERSION/json/")
+        HTTP_STATUS=$(curl -sL -o /dev/null -w "%{http_code}" "https://pypi.org/pypi/hummingbot-api-client/$VERSION/json")
         if [ "$HTTP_STATUS" = "200" ]; then
           echo "exists=true" >> $GITHUB_OUTPUT
           echo "Version $VERSION already exists on PyPI"
@@ -76,28 +76,29 @@ jobs:
     
     - name: Create GitHub Release
       if: steps.check_version.outputs.exists == 'false'
-      uses: actions/create-release@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: v${{ steps.get_version.outputs.version }}
-        release_name: Release v${{ steps.get_version.outputs.version }}
-        body: |
-          🚀 **Hummingbot Client v${{ steps.get_version.outputs.version }}**
-          
-          This release has been automatically published to PyPI.
-          
-          **Installation:**
-          ```bash
-          pip install hummingbot-api-client==${{ steps.get_version.outputs.version }}
-          ```
-          
-          **What's Changed:**
-          - See commit history for detailed changes
-          
-          **Full Changelog:** https://github.com/hummingbot/hummingbot-api-client/compare/v${{ steps.get_version.outputs.version }}...v${{ steps.get_version.outputs.version }}
-        draft: false
-        prerelease: false
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.get_version.outputs.version }}
+      run: |
+        cat > release-notes.md <<EOF
+        🚀 **Hummingbot Client v${VERSION}**
+
+        This release has been automatically published to PyPI.
+
+        **Installation:**
+        \`\`\`bash
+        pip install hummingbot-api-client==${VERSION}
+        \`\`\`
+
+        **What's Changed:**
+        - See commit history for detailed changes
+
+        **Full Changelog:** https://github.com/hummingbot/hummingbot-api-client/compare/v${VERSION}...v${VERSION}
+        EOF
+        gh release create "v${VERSION}" \
+          --target "$GITHUB_SHA" \
+          --title "Release v${VERSION}" \
+          --notes-file release-notes.md
     
     - name: Summary
       if: steps.check_version.outputs.exists == 'false'
